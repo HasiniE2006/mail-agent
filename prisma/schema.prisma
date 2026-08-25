@@ -1,0 +1,133 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../app/generated/prisma"
+}
+
+datasource db {
+  provider  = "postgresql"
+}
+
+model Email {
+  id             String          @id @default(uuid())
+  messageId      String          @unique
+  sender         String
+  recipient      String
+  subject        String
+  body           String
+  receivedAt     DateTime        @default(now())
+  status         String          // "unprocessed", "processing", "completed", "needs_review", "failed"
+  
+  classification Classification?
+  actions        AgentAction[]
+  replies        Reply[]
+  approvals      Approval[]
+  auditEvents    AuditEvent[]
+  tasks          Task[]
+}
+
+model Classification {
+  id                String   @id @default(uuid())
+  emailId           String   @unique
+  email             Email    @relation(fields: [emailId], references: [id], onDelete: Cascade)
+  department        String?  // e.g., "Finance", "Support", "IT", "Spam", "Unknown"
+  intent            String   // "invoice_submission", "payment_query", "dispute", "spam"
+  confidence        Float
+  risk              String   // "low", "medium", "high"
+  suspicious        Boolean
+  suspiciousSignals String[]
+  ambiguous         Boolean
+  ambiguityReason   String?
+  reasoning         String
+  evidence          String[]
+  extractedData     Json     // Type validated at application level (invoiceNumber, amount, currency, dueDate, etc.)
+  modelProvider     String
+  modelName         String
+  createdAt         DateTime @default(now())
+}
+
+model AgentAction {
+  id          String    @id @default(uuid())
+  emailId     String
+  email       Email     @relation(fields: [emailId], references: [id], onDelete: Cascade)
+  actionType  String    // "log_invoice", "auto_reply", "create_followup", "archive_spam", "request_approval"
+  status      String    // "pending", "completed", "failed"
+  reason      String?
+  createdAt   DateTime  @default(now())
+  completedAt DateTime?
+}
+
+model Reply {
+  id        String   @id @default(uuid())
+  emailId   String
+  email     Email    @relation(fields: [emailId], references: [id], onDelete: Cascade)
+  subject   String
+  body      String
+  status    String   // "draft", "sent", "simulated"
+  provider  String   // "mock"
+  sentAt    DateTime @default(now())
+}
+
+model Approval {
+  id             String    @id @default(uuid())
+  emailId        String
+  email          Email     @relation(fields: [emailId], references: [id], onDelete: Cascade)
+  reason         String
+  proposedAction String
+  proposedReply  Json?     // Stored draft reply { subject, body, purpose, factualClaims }
+  status         String    // "pending", "approved", "rejected"
+  createdAt      DateTime  @default(now())
+  resolvedAt     DateTime?
+}
+
+model AuditEvent {
+  id        String   @id @default(uuid())
+  emailId   String
+  email     Email    @relation(fields: [emailId], references: [id], onDelete: Cascade)
+  eventType String
+  metadata  Json
+  createdAt DateTime @default(now())
+}
+
+model Task {
+  id          String   @id @default(uuid())
+  emailId     String
+  email       Email    @relation(fields: [emailId], references: [id], onDelete: Cascade)
+  type        String
+  title       String
+  description String
+  priority    String
+  status      String
+  createdAt   DateTime @default(now())
+}
+
+model Invoice {
+  id          String    @id @default(uuid())
+  number      String    @unique
+  amount      Float
+  currency    String
+  dueDate     DateTime?
+  status      String    // "unpaid", "scheduled", "paid", "disputed"
+  paymentDate DateTime?
+  payments    Payment[]
+  disputes    Dispute[]
+  emailId     String?
+}
+
+model Payment {
+  id          String    @id @default(uuid())
+  invoiceId   String
+  invoice     Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  amount      Float
+  status      String    // "scheduled", "paid"
+  paymentDate DateTime?
+  reference   String?
+}
+
+model Dispute {
+  id          String   @id @default(uuid())
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  reason      String
+  amount      Float?
+  createdAt   DateTime @default(now())
+}
